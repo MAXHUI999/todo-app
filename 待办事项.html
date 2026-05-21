@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高级待办事项 - Pro Task Manager</title>
+    <style>
+        /* 全局样式重置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* CSS变量定义 */
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --glass-bg: rgba(255, 255, 255, 0.95);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --shadow-soft: 0 8px 32px rgba(31, 38, 135, 0.15);
+            --shadow-hover: 0 12px 40px rgba(31, 38, 135, 0.25);
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* 页面主体样式 - 动态背景 */
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(-45deg, #667eea, #764ba2, #f093fb, #f5576c);
+            background-size: 400% 400%;
+            animation: gradientShift 15s ease infinite;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 40px 20px;
+        }
+
+        /* 背景动画 */
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* 主容器样式 - 玻璃拟态效果 */
+        .app-container {
+            width: 100%;
+            max-width: 900px;
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 25px;
+        }
+
+        /* 侧边栏样式 */
+        .sidebar {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border-radius: 24px;
+            padding: 30px;
+            box-shadow: var(--shadow-soft);
+            border: 1px solid var(--glass-border);
+            height: fit-content;
+            position: sticky;
+            top: 20px;
+        }
+
+        /* 侧边栏标题 */
+        .sidebar-title {
+            font-size: 24px;
+            font-weight: 700;
+            background: var(--primary-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* 统计卡片 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+            border-radius: 16px;
+            padding: 16px;
+            text-align: center;
+            transition: var(--transition);
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.2);
+        }
+
+        .stat-number {
+            font-size: 28px;
+            font-weight: 700;
+            color: #667eea;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 4px;
+        }
+
+        /* 分类列表 */
+        .category-section {
+            margin-bottom: 25px;
+        }
+
+        .section-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .category-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .category-item {
+            display: flex;
+            align-items: center;
+            padding: 12px 16px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .category-item::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: var(--item-color, #667eea);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .category-item:hover::before,
+        .category-item.active::before {
+            opacity: 1;
+        }
+
+        .category-item:hover {
+            background: rgba(102, 126, 234, 0.08);
+        }
+
+        .category-item.active {
+            background: rgba(102, 126, 234, 0.12);
+        }
+
+        .category-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 12px;
+            flex-shrink: 0;
+        }
+
+        .category-name {
+            flex: 1;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .category-count {
+            font-size: 12px;
+            color: #999;
+            background: rgba(0, 0, 0, 0.05);
+            padding: 4px 10px;
+            border-radius: 20px;
+        }
+
+        .delete-category {
+            background: none;
+            border: none;
+            color: #999;
+            cursor: pointer;
+            font-size: 18px;
+            padding: 0 4px;
+            margin-left: 8px;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .category-item:hover .delete-category {
+            opacity: 1;
+        }
+
+        .delete-category:hover {
+            color: #ff6b6b;
+        }
+
+        /* 添加分类 */
+        .add-category-form {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .add-category-form input {
+            flex: 1;
+            padding: 10px 14px;
+            border: 2px solid #e8e8e8;
+            border-radius: 10px;
+            font-size: 13px;
+            outline: none;
+            transition: var(--transition);
+        }
+
+        .add-category-form input:focus {
+            border-color: #667eea;
+        }
+
+        .color-picker-btn {
+            width: 40px;
+            height: 40px;
+            border: 2px solid #e8e8e8;
+            border-radius: 10px;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .color-picker-btn input {
+            position: absolute;
+            width: 150%;
+            height: 150%;
+            top: -25%;
+            left: -25%;
+            cursor: pointer;
+            border: none;
+            padding: 0;
+        }
+
+        .add-category-btn {
+            padding: 10px 16px;
+            background: var(--primary-gradient);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .add-category-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        /* 主内容区 */
+        .main-content {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border-radius: 24px;
+            padding: 30px;
+            box-shadow: var(--shadow-soft);
+            border: 1px solid var(--glass-border);
+        }
+
+        /* 头部 */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        .header-title {
+            font-size: 28px;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .header-subtitle {
+            font-size: 14px;
+            color: #666;
+            margin-top: 4px;
+        }
+
+        /* 搜索和筛选 */
+        .toolbar {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .search-box {
+            flex: 1;
+            position: relative;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 14px 20px 14px 48px;
+            border: 2px solid #e8e8e8;
+            border-radius: 14px;
+            font-size: 15px;
+            outline: none;
+            transition: var(--transition);
+            background: white;
+        }
+
+        .search-box input:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 18px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 18px;
+            color: #999;
+        }
+
+        .filter-btn {
+            padding: 14px 20px;
+            border: 2px solid #e8e8e8;
+            border-radius: 14px;
+            background: white;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: var(--transition);
+        }
+
+        .filter-btn:hover {
+            border-color: #667eea;
+        }
+
+        .filter-btn.active {
+            background: var(--primary-gradient);
+            color: white;
+            border-color: transparent;
+        }
+
+        /* 添加待办 */
+        .add-todo-section {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 25px;
+        }
+
+        .add-todo-input {
+            width: 100%;
+            padding: 16px 20px;
+            border: 2px solid transparent;
+            border-radius: 12px;
+            font-size: 16px;
+            outline: none;
+            transition: var(--transition);
+            margin-bottom: 12px;
+        }
+
+        .add-todo-input:focus {
+            border-color: #667eea;
+            background: white;
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.15);
+        }
+
+        .add-todo-options {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .priority-select {
+            padding: 10px 16px;
+            border: 2px solid #e8e8e8;
+            border-radius: 10px;
+            font-size: 14px;
+            outline: none;
+            cursor: pointer;
+            background: white;
+        }
+
+        .priority-select:focus {
+            border-color: #667eea;
+        }
+
+        .category-select {
+            padding: 10px 16px;
+            border: 2px solid #e8e8e8;
+            border-radius: 10px;
+            font-size: 14px;
+            outline: none;
+            cursor: pointer;
+            background: white;
+        }
+
+        .category-select:focus {
+            border-color: #667eea;
+        }
+
+        .due-date-input {
+            padding: 10px 16px;
+            border: 2px solid #e8e8e8;
+            border-radius: 10px;
+            font-size: 14px;
+            outline: none;
+            cursor: pointer;
+            background: white;
+            position: relative;
+            z-index: 100;
+            font-family: inherit;
+            width: 150px;
+            box-sizing: border-box;
+        }
+
+        .due-date-input:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .add-todo-btn {
+            margin-left: auto;
+            padding: 12px 28px;
+            background: var(--primary-gradient);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .add-todo-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        /* 待办列表 */
+        .todo-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .todo-item {
+            display: flex;
+            align-items: center;
+            padding: 18px 20px;
+            background: white;
+            border-radius: 16px;
+            border-left: 4px solid var(--item-color, #667eea);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .todo-item::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(90deg, var(--item-color, #667eea) 0%, transparent 100%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+
+        .todo-item:hover::after {
+            opacity: 0.03;
+        }
+
+        .todo-item:hover {
+            transform: translateX(4px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+        }
+
+        .todo-item.completed {
+            opacity: 0.7;
+            background: #f8f9fa;
+        }
+
+        .todo-checkbox {
+            width: 24px;
+            height: 24px;
+            margin-right: 16px;
+            cursor: pointer;
+            accent-color: #667eea;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 10;
+        }
+
+        .todo-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .todo-text {
+            font-size: 15px;
+            color: #333;
+            font-weight: 500;
+            margin-bottom: 6px;
+            word-break: break-word;
+        }
+
+        .todo-text.completed {
+            text-decoration: line-through;
+            color: #999;
+        }
+
+        .todo-meta {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .todo-tag {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 20px;
+            background: rgba(0, 0, 0, 0.05);
+            color: #666;
+        }
+
+        .priority-high {
+            background: rgba(255, 107, 107, 0.15) !important;
+            color: #ff6b6b !important;
+        }
+
+        .priority-medium {
+            background: rgba(255, 193, 7, 0.15) !important;
+            color: #ffa000 !important;
+        }
+
+        .priority-low {
+            background: rgba(76, 175, 80, 0.15) !important;
+            color: #4caf50 !important;
+        }
+
+        .todo-date {
+            background: rgba(102, 126, 234, 0.1) !important;
+            color: #667eea !important;
+            font-weight: 500;
+            font-size: 11px;
+            letter-spacing: 0.3px;
+        }
+
+        .todo-actions {
+            display: flex;
+            gap: 8px;
+            margin-left: auto;
+            position: relative;
+            z-index: 10;
+        }
+
+        .action-btn {
+            width: 36px;
+            height: 36px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: var(--transition);
+            position: relative;
+            z-index: 10;
+        }
+
+        .edit-btn {
+            background: rgba(102, 126, 234, 0.1);
+            color: #667eea;
+        }
+
+        .edit-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .delete-btn {
+            background: rgba(255, 107, 107, 0.1);
+            color: #ff6b6b;
+        }
+
+        .delete-btn:hover {
+            background: #ff6b6b;
+            color: white;
+        }
+
+        /* 空状态 */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+
+        .empty-state-text {
+            font-size: 16px;
+            margin-bottom: 8px;
+        }
+
+        .empty-state-hint {
+            font-size: 14px;
+            opacity: 0.7;
+        }
+
+        /* 进度条 */
+        .progress-section {
+            margin-bottom: 25px;
+        }
+
+        .progress-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .progress-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .progress-percent {
+            font-size: 14px;
+            font-weight: 700;
+            color: #667eea;
+        }
+
+        .progress-bar {
+            height: 8px;
+            background: #e8e8e8;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--primary-gradient);
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+
+        /* 编辑模态框 */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            width: 90%;
+            max-width: 500px;
+            transform: scale(0.9);
+            transition: transform 0.3s;
+        }
+
+        .modal-overlay.active .modal {
+            transform: scale(1);
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .modal-input {
+            width: 100%;
+            padding: 14px 18px;
+            border: 2px solid #e8e8e8;
+            border-radius: 12px;
+            font-size: 16px;
+            margin-bottom: 16px;
+            outline: none;
+        }
+
+        .modal-input:focus {
+            border-color: #667eea;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 12px;
+            justify-content: flex-end;
+        }
+
+        .modal-btn {
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-size: 15px;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .modal-btn-cancel {
+            background: #f0f0f0;
+            border: none;
+            color: #666;
+        }
+
+        .modal-btn-cancel:hover {
+            background: #e0e0e0;
+        }
+
+        .modal-btn-save {
+            background: var(--primary-gradient);
+            border: none;
+            color: white;
+        }
+
+        .modal-btn-save:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .app-container {
+                grid-template-columns: 1fr;
+                gap: 20px;
+                padding: 15px;
+            }
+
+            .sidebar {
+                position: static;
+                max-height: none;
+            }
+
+            .stats-grid {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 8px;
+            }
+
+            .stat-card {
+                padding: 10px 8px;
+            }
+
+            .stat-number {
+                font-size: 20px;
+            }
+
+            .stat-label {
+                font-size: 11px;
+            }
+
+            .sidebar-title {
+                font-size: 20px;
+                margin-bottom: 15px;
+            }
+
+            .category-list-title {
+                font-size: 14px;
+            }
+
+            .todo-content h3 {
+                font-size: 15px;
+            }
+
+            .todo-input {
+                padding: 14px 20px;
+                font-size: 15px;
+            }
+
+            .input-bottom {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+
+            .category-select,
+            .priority-select,
+            .due-date-input {
+                flex: 1;
+                min-width: 100px;
+            }
+
+            .add-todo-btn {
+                width: 100%;
+                margin-left: 0;
+            }
+
+            .todo-item {
+                padding: 14px;
+            }
+
+            .todo-number {
+                width: 28px;
+                height: 28px;
+                font-size: 13px;
+            }
+
+            .search-input {
+                padding: 12px 18px;
+                font-size: 14px;
+            }
+
+            .filter-buttons {
+                gap: 8px;
+            }
+
+            .filter-btn {
+                padding: 10px 16px;
+                font-size: 13px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            body {
+                padding: 10px;
+            }
+
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .todo-item {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 10px;
+            }
+
+            .todo-main {
+                width: 100%;
+            }
+
+            .todo-actions {
+                width: 100%;
+                justify-content: flex-end;
+            }
+
+            .todo-action-btn {
+                padding: 10px 14px;
+                font-size: 16px;
+            }
+
+            .todo-checkbox {
+                width: 24px;
+                height: 24px;
+            }
+
+            button,
+            select,
+            input {
+                min-height: 44px;
+                -webkit-tap-highlight-color: transparent;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- 侧边栏 -->
+        <aside class="sidebar">
+            <div class="sidebar-title">
+                <span>📋</span>
+                <span>Task Pro</span>
+            </div>
+
+            <!-- 统计卡片 -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="stat-total">0</div>
+                    <div class="stat-label">总计</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="stat-pending">0</div>
+                    <div class="stat-label">待办</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="stat-completed">0</div>
+                    <div class="stat-label">已完成</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="stat-overdue">0</div>
+                    <div class="stat-label">已逾期</div>
+                </div>
+            </div>
+
+            <!-- 进度条 -->
+            <div class="progress-section">
+                <div class="progress-header">
+                    <span class="progress-title">完成进度</span>
+                    <span class="progress-percent" id="progress-percent">0%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- 分类列表 -->
+            <div class="category-section">
+                <div class="section-title">
+                    <span>🏷️</span>
+                    <span>分类</span>
+                </div>
+                <div class="category-list" id="category-list">
+                    <!-- 动态生成 -->
+                </div>
+                <div class="add-category-form">
+                    <input type="text" id="category-input" placeholder="新分类名称">
+                    <div class="color-picker-btn" style="background: #667eea">
+                        <input type="color" id="category-color" value="#667eea">
+                    </div>
+                    <button class="add-category-btn" id="add-category-btn">+</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <!-- 头部 -->
+            <div class="header">
+                <div>
+                    <h1 class="header-title">我的待办</h1>
+                    <p class="header-subtitle" id="header-date">今天</p>
+                </div>
+            </div>
+
+            <!-- 工具栏 -->
+            <div class="toolbar">
+                <div class="search-box">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="search-input" placeholder="搜索待办事项...">
+                </div>
+                <button class="filter-btn" id="filter-all" onclick="setFilter('all')">全部</button>
+                <button class="filter-btn" id="filter-pending" onclick="setFilter('pending')">待办</button>
+                <button class="filter-btn" id="filter-completed" onclick="setFilter('completed')">已完成</button>
+            </div>
+
+            <!-- 添加待办 -->
+            <div class="add-todo-section">
+                <input type="text" class="add-todo-input" id="todo-input" placeholder="添加新的待办事项...">
+                <div class="add-todo-options">
+                    <select class="priority-select" id="priority-select">
+                        <option value="low">🟢 低优先级</option>
+                        <option value="medium" selected>🟡 中优先级</option>
+                        <option value="high">🔴 高优先级</option>
+                    </select>
+                    <select class="category-select" id="category-select">
+                        <!-- 动态生成 -->
+                    </select>
+                    <input type="date" class="due-date-input" id="due-date">
+                    <button class="add-todo-btn" id="add-todo-btn">
+                        <span>+</span>
+                        <span>添加</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 待办列表 -->
+            <div class="todo-list" id="todo-list">
+                <!-- 动态生成 -->
+            </div>
+        </main>
+    </div>
+
+    <!-- 编辑模态框 -->
+    <div class="modal-overlay" id="edit-modal">
+        <div class="modal">
+            <h3 class="modal-title">编辑待办</h3>
+            <input type="text" class="modal-input" id="edit-input">
+            <div class="modal-actions">
+                <button class="modal-btn modal-btn-cancel" onclick="closeModal()">取消</button>
+                <button class="modal-btn modal-btn-save" onclick="saveEdit()">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 确认删除模态框 -->
+    <div class="modal-overlay" id="confirm-modal">
+        <div class="modal">
+            <h3 class="modal-title" id="confirm-title">确认删除</h3>
+            <p id="confirm-message" style="margin-bottom: 20px; color: #666;"></p>
+            <div class="modal-actions">
+                <button class="modal-btn modal-btn-cancel" onclick="closeConfirmModal()">取消</button>
+                <button class="modal-btn modal-btn-save" onclick="confirmAction()">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 数据存储
+        let todos = [];
+        let categories = [];
+        let currentCategory = null;
+        let currentFilter = 'all';
+        let editingId = null;
+        let pendingDeleteCallback = null;
+
+        // 默认分类
+        const defaultCategories = [
+            { id: 'work', name: '工作', color: '#4facfe' },
+            { id: 'life', name: '生活', color: '#43e97b' },
+            { id: 'study', name: '学习', color: '#f093fb' }
+        ];
+
+        // 初始化
+        function init() {
+            loadData();
+            renderCategories();
+            renderCategorySelect();
+            renderTodos();
+            updateStats();
+            updateDate();
+            
+            // 设置默认日期为今天
+            document.getElementById('due-date').valueAsDate = new Date();
+        }
+
+        // 加载数据
+        function loadData() {
+            const savedTodos = localStorage.getItem('todos');
+            const savedCategories = localStorage.getItem('categories');
+            
+            todos = savedTodos ? JSON.parse(savedTodos) : [];
+            categories = savedCategories ? JSON.parse(savedCategories) : defaultCategories;
+        }
+
+        // 渲染分类选择器选项
+        function renderCategorySelect() {
+            const select = document.getElementById('category-select');
+            select.innerHTML = '';
+            
+            categories.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat.id;
+                option.textContent = cat.name;
+                option.style.color = cat.color;
+                select.appendChild(option);
+            });
+        }
+
+        // 保存数据
+        function saveData() {
+            localStorage.setItem('todos', JSON.stringify(todos));
+            localStorage.setItem('categories', JSON.stringify(categories));
+        }
+
+        // 更新日期显示
+        function updateDate() {
+            const date = new Date();
+            const options = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
+            document.getElementById('header-date').textContent = date.toLocaleDateString('zh-CN', options);
+        }
+
+        // 渲染分类
+        function renderCategories() {
+            const container = document.getElementById('category-list');
+            container.innerHTML = '';
+
+            // 全部分类
+            const allItem = createCategoryItem({ id: 'all', name: '全部', color: '#667eea' }, true);
+            container.appendChild(allItem);
+
+            // 各分类
+            categories.forEach(cat => {
+                const item = createCategoryItem(cat, false);
+                container.appendChild(item);
+            });
+        }
+
+        // 创建分类项
+        function createCategoryItem(cat, isAll) {
+            const div = document.createElement('div');
+            div.className = 'category-item' + (currentCategory === cat.id || (isAll && !currentCategory) ? ' active' : '');
+            div.style.setProperty('--item-color', cat.color);
+            
+            const count = isAll ? todos.length : todos.filter(t => t.category === cat.id && !t.completed).length;
+            
+            div.innerHTML = `
+                <span class="category-dot" style="background: ${cat.color}"></span>
+                <span class="category-name">${cat.name}</span>
+                <span class="category-count">${count}</span>
+                ${!isAll ? `<button class="delete-category" onclick="deleteCategory('${cat.id}', event)">×</button>` : ''}
+            `;
+            
+            div.onclick = () => setCategory(isAll ? null : cat.id);
+            return div;
+        }
+
+        // 设置当前分类
+        function setCategory(catId) {
+            currentCategory = catId;
+            renderCategories();
+            renderTodos();
+        }
+
+        // 添加分类
+        document.getElementById('add-category-btn').addEventListener('click', () => {
+            const input = document.getElementById('category-input');
+            const colorInput = document.getElementById('category-color');
+            const name = input.value.trim();
+            
+            if (!name) return;
+            
+            if (categories.some(c => c.name === name)) {
+                // 显示自定义提示而不是 alert
+                input.style.borderColor = '#ff6b6b';
+                input.placeholder = '该分类已存在！';
+                setTimeout(() => {
+                    input.style.borderColor = '';
+                    input.placeholder = '新分类名称';
+                }, 2000);
+                return;
+            }
+            
+            categories.push({
+                id: Date.now().toString(),
+                name: name,
+                color: colorInput.value
+            });
+            
+            saveData();
+            renderCategories();
+            renderCategorySelect();
+            input.value = '';
+        });
+
+        // 删除分类 - 使用自定义确认框
+        function deleteCategory(id, event) {
+            event.stopPropagation();
+            document.getElementById('confirm-title').textContent = '删除分类';
+            document.getElementById('confirm-message').textContent = '确定要删除这个分类吗？该分类下的所有待办事项也会被删除。';
+            pendingDeleteCallback = () => {
+                categories = categories.filter(c => c.id !== id);
+                todos = todos.filter(t => t.category !== id);
+                
+                if (currentCategory === id) {
+                    currentCategory = null;
+                }
+                
+                saveData();
+                renderCategories();
+                renderTodos();
+                updateStats();
+            };
+            document.getElementById('confirm-modal').classList.add('active');
+        }
+
+        // 删除待办 - 使用自定义确认框
+        function deleteTodo(id) {
+            document.getElementById('confirm-title').textContent = '删除待办';
+            document.getElementById('confirm-message').textContent = '确定要删除这个待办事项吗？此操作无法撤销。';
+            pendingDeleteCallback = () => {
+                todos = todos.filter(t => t.id !== id);
+                saveData();
+                renderTodos();
+                updateStats();
+                renderCategories();
+            };
+            document.getElementById('confirm-modal').classList.add('active');
+        }
+
+        // 关闭确认模态框
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.remove('active');
+            pendingDeleteCallback = null;
+        }
+
+        // 执行确认操作
+        function confirmAction() {
+            if (pendingDeleteCallback) {
+                pendingDeleteCallback();
+                showToast('🗑️ 已删除');
+            }
+            closeConfirmModal();
+        }
+
+        // 颜色选择器变化
+        document.getElementById('category-color').addEventListener('input', (e) => {
+            e.target.parentElement.style.background = e.target.value;
+        });
+
+        // 渲染待办列表
+        function renderTodos() {
+            const container = document.getElementById('todo-list');
+            container.innerHTML = '';
+
+            let filtered = todos;
+
+            // 分类筛选
+            if (currentCategory) {
+                filtered = filtered.filter(t => t.category === currentCategory);
+            }
+
+            // 状态筛选
+            if (currentFilter === 'pending') {
+                filtered = filtered.filter(t => !t.completed);
+            } else if (currentFilter === 'completed') {
+                filtered = filtered.filter(t => t.completed);
+            }
+
+            // 搜索筛选
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            if (searchTerm) {
+                filtered = filtered.filter(t => t.text.toLowerCase().includes(searchTerm));
+            }
+
+            // 排序：未完成的在前，然后按优先级和日期
+            filtered.sort((a, b) => {
+                if (a.completed !== b.completed) return a.completed ? 1 : -1;
+                const priorityOrder = { high: 0, medium: 1, low: 2 };
+                if (priorityOrder[a.priority] !== priorityOrder[b.priority]) {
+                    return priorityOrder[a.priority] - priorityOrder[b.priority];
+                }
+                if (a.dueDate && b.dueDate) {
+                    return new Date(a.dueDate) - new Date(b.dueDate);
+                }
+                return 0;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📋</div>
+                        <div class="empty-state-text">暂无待办事项</div>
+                        <div class="empty-state-hint">添加一个新的待办事项开始吧</div>
+                    </div>
+                `;
+                return;
+            }
+
+            filtered.forEach(todo => {
+                const category = categories.find(c => c.id === todo.category) || categories[0];
+                const div = document.createElement('div');
+                div.className = 'todo-item' + (todo.completed ? ' completed' : '');
+                div.style.setProperty('--item-color', category.color);
+                
+                const isOverdue = todo.dueDate && !todo.completed && new Date(todo.dueDate) < new Date().setHours(0,0,0,0);
+                
+                div.innerHTML = `
+                    <input type="checkbox" class="todo-checkbox" ${todo.completed ? 'checked' : ''} onchange="toggleTodo('${todo.id}')">
+                    <div class="todo-content">
+                        <div class="todo-text ${todo.completed ? 'completed' : ''}">${escapeHtml(todo.text)}</div>
+                        <div class="todo-meta">
+                            <span class="todo-tag priority-${todo.priority}">
+                                ${getPriorityIcon(todo.priority)} ${getPriorityText(todo.priority)}
+                            </span>
+                            <span class="todo-tag" style="background: ${category.color}20; color: ${category.color}">
+                                ${category.name}
+                            </span>
+                            ${todo.dueDate ? `
+                                <span class="todo-tag todo-date ${isOverdue ? 'priority-high' : ''}">
+                                    📅 ${formatDate(todo.dueDate)}${isOverdue ? ' (已逾期)' : ''}
+                                </span>
+                            ` : ''}
+                        </div>
+                    </div>
+                    <div class="todo-actions">
+                        <button class="action-btn edit-btn" onclick="openEditModal('${todo.id}')">✏️</button>
+                        <button class="action-btn delete-btn" onclick="deleteTodo('${todo.id}')">🗑️</button>
+                    </div>
+                `;
+                
+                container.appendChild(div);
+            });
+        }
+
+        // 获取优先级图标
+        function getPriorityIcon(priority) {
+            const icons = { high: '🔴', medium: '🟡', low: '🟢' };
+            return icons[priority] || '⚪';
+        }
+
+        // 获取优先级文字
+        function getPriorityText(priority) {
+            const texts = { high: '高优先级', medium: '中优先级', low: '低优先级' };
+            return texts[priority] || '普通';
+        }
+
+        // 格式化日期
+        function formatDate(dateStr) {
+            const date = new Date(dateStr);
+            const today = new Date();
+            const tomorrow = new Date(today);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            
+            if (date.toDateString() === today.toDateString()) return '今天';
+            if (date.toDateString() === tomorrow.toDateString()) return '明天';
+            
+            return date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+        }
+
+        // HTML转义
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 添加待办
+        document.getElementById('add-todo-btn').addEventListener('click', () => {
+            const input = document.getElementById('todo-input');
+            const priority = document.getElementById('priority-select').value;
+            const category = document.getElementById('category-select').value;
+            const dueDate = document.getElementById('due-date').value;
+            const text = input.value.trim();
+            
+            if (!text) return;
+            
+            const todo = {
+                id: Date.now().toString(),
+                text: text,
+                completed: false,
+                priority: priority,
+                category: category,
+                dueDate: dueDate,
+                createdAt: new Date().toISOString()
+            };
+            
+            todos.unshift(todo);
+            saveData();
+            renderTodos();
+            updateStats();
+            input.value = '';
+        });
+
+        // 回车添加
+        document.getElementById('todo-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                document.getElementById('add-todo-btn').click();
+            }
+        });
+
+        // 切换完成状态
+        function toggleTodo(id) {
+            const todo = todos.find(t => t.id === id);
+            if (todo) {
+                todo.completed = !todo.completed;
+                saveData();
+                renderTodos();
+                updateStats();
+                renderCategories();
+                
+                // 显示完成提示
+                const msg = todo.completed ? '✅ 已标记为完成' : '○ 已取消完成';
+                showToast(msg);
+            }
+        }
+
+        // 显示提示信息
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.style.cssText = `
+                position: fixed;
+                bottom: 30px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                padding: 12px 24px;
+                border-radius: 12px;
+                font-size: 14px;
+                font-weight: 500;
+                z-index: 9999;
+                box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
+                animation: fadeInUp 0.3s ease;
+            `;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.style.animation = 'fadeOut 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 1500);
+        }
+
+        // 添加动画样式
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes fadeInUp {
+                from { opacity: 0; transform: translateX(-50%) translateY(20px); }
+                to { opacity: 1; transform: translateX(-50%) translateY(0); }
+            }
+            @keyframes fadeOut {
+                from { opacity: 1; transform: translateX(-50%) translateY(0); }
+                to { opacity: 0; transform: translateX(-50%) translateY(-20px); }
+            }
+        `;
+        document.head.appendChild(style);
+
+        // 打开编辑模态框
+        function openEditModal(id) {
+            const todo = todos.find(t => t.id === id);
+            if (!todo) return;
+            
+            editingId = id;
+            document.getElementById('edit-input').value = todo.text;
+            document.getElementById('edit-modal').classList.add('active');
+        }
+
+        // 关闭模态框
+        function closeModal() {
+            document.getElementById('edit-modal').classList.remove('active');
+            editingId = null;
+        }
+
+        // 保存编辑
+        function saveEdit() {
+            if (!editingId) return;
+            
+            const newText = document.getElementById('edit-input').value.trim();
+            if (!newText) return;
+            
+            const todo = todos.find(t => t.id === editingId);
+            if (todo) {
+                todo.text = newText;
+                saveData();
+                renderTodos();
+            }
+            
+            closeModal();
+        }
+
+        // 设置筛选
+        function setFilter(filter) {
+            currentFilter = filter;
+            
+            // 更新按钮状态
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.getElementById('filter-' + filter).classList.add('active');
+            
+            renderTodos();
+        }
+
+        // 搜索
+        document.getElementById('search-input').addEventListener('input', () => {
+            renderTodos();
+        });
+
+        // 更新统计
+        function updateStats() {
+            const total = todos.length;
+            const completed = todos.filter(t => t.completed).length;
+            const pending = total - completed;
+            const overdue = todos.filter(t => {
+                return !t.completed && t.dueDate && new Date(t.dueDate) < new Date().setHours(0,0,0,0);
+            }).length;
+            
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-pending').textContent = pending;
+            document.getElementById('stat-completed').textContent = completed;
+            document.getElementById('stat-overdue').textContent = overdue;
+            
+            const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+            document.getElementById('progress-percent').textContent = percent + '%';
+            document.getElementById('progress-fill').style.width = percent + '%';
+        }
+
+        // 初始化
+        init();
+    </script>
+</body>
+</html>
